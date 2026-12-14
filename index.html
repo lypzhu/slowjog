@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12a150">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>超慢跑节拍器</title>
+<meta name="claude:search" content="一个手机上使用的超慢跑（原地慢跑）节拍器。可选择步频节拍（如180步/分）、跑步时长和提示音，开始后按节拍发声并倒计时，结束后自动记录每次跑步的时长、步数和估算热量。绿色大圆环计时界面，底部有跑步、记录、设置三个标签，类似跑步 App 与节拍器的结合。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1512);--card:light-dark(#eef5f0,#1b241f);--ink:light-dark(#1b1714,#f4efea);--mute:light-dark(#6f655e,#a99f97);--acc:#12a150;--acc2:light-dark(#dcf5e6,#123222);--line:light-dark(#dce8df,#2a3630)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans SC",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+.num{font-family:"Barlow Condensed","Noto Sans SC",sans-serif;font-variant-numeric:tabular-nums}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{max-width:560px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 16px 16px}
+h1{font-size:22px;margin:4px 0 12px;font-weight:700}
+h2{font-size:15px;color:var(--mute);font-weight:500;margin:18px 0 8px}
+.view{display:none}.view.on{display:block}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.top{display:flex;justify-content:space-between;align-items:center}
+.top small{color:var(--mute)}
+.stage{position:relative;aspect-ratio:1;max-width:340px;margin:4px auto 8px}
+.stage svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ctr{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.time{font-size:clamp(56px,19vw,84px);line-height:1;font-weight:700}
+.sub{color:var(--mute);font-size:15px;margin-top:4px}
+.beat{width:22px;height:22px;border-radius:50%;background:var(--acc);margin:14px auto 0;opacity:.18;transform:scale(.7);transition:transform .08s,opacity .08s}
+.beat.hit{opacity:1;transform:scale(1.15)}
+.beat.hit.acc{box-shadow:0 0 0 8px var(--acc2)}
+.stats3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center;margin:4px 0 14px}
+.stats3 b{display:block;font-size:26px;line-height:1.1}
+.stats3 span{font-size:13px;color:var(--mute)}
+.ctl{display:flex;gap:12px;justify-content:center;margin:6px 0 10px}
+.go{background:var(--acc);color:#fff;font-weight:700;font-size:20px;height:64px;border-radius:32px;flex:1;max-width:260px}
+.ghost{height:64px;width:64px;border-radius:32px;background:var(--card);font-size:15px}
+.ghost[hidden]{display:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 16px;border-radius:22px;background:var(--card);font-weight:500}
+.chip[aria-pressed=true]{background:var(--acc);color:#fff}
+.bpmrow{display:flex;align-items:center;gap:10px;margin-top:10px}
+.bpmrow button{width:44px;height:44px;border-radius:50%;background:var(--card);font-size:22px;flex:none}
+.bpmrow input{flex:1;accent-color:var(--acc);height:44px}
+.bpmrow output{font-size:28px;font-weight:700;width:3.2ch;text-align:right}
+.lock fieldset{opacity:.45;pointer-events:none}
+fieldset{border:0;padding:0;margin:0}
+.tip{font-size:13px;color:var(--mute);margin-top:14px}
+</style>
+<section id="run" class="view on">
+  <div class="top"><h1>超慢跑节拍器</h1><small id="today"></small></div>
+  <div class="stage">
+    <svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="88" fill="none" stroke="var(--card)" stroke-width="14"/><circle id="ring" cx="100" cy="100" r="88" fill="none" stroke="var(--acc)" stroke-width="14" stroke-linecap="round" stroke-dasharray="552.9" stroke-dashoffset="0"/></svg>
+    <div class="ctr"><div class="time num" id="clock">20:00</div><div class="sub" id="state">准备开始</div><div class="beat" id="dot"></div></div>
+  </div>
+  <div class="stats3">
+    <div><b class="num" id="sBpm">180</b><span>步/分</span></div>
+    <div><b class="num" id="sSteps">0</b><span>步数</span></div>
+    <div><b class="num" id="sKcal">0</b><span>千卡(估)</span></div>
+  </div>
+  <div class="ctl">
+    <button class="ghost" id="stopBtn" hidden>结束</button>
+    <button class="go" id="goBtn">开始</button>
+  </div>
+  <fieldset id="setup">
+    <h2>节拍（步/分）</h2>
+    <div class="chips" id="bpmChips"></div>
+    <div class="bpmrow"><button id="bpmDn" aria-label="减慢">−</button><input type="range" id="bpm" min="100" max="220" step="1" value="180" aria-label="节拍"><button id="bpmUp" aria-label="加快">+</button><output class="num" id="bpmOut">180</output></div>
+    <h2>时长（分钟）</h2>
+    <div class="chips" id="durChips"></div>
+    <h2>提示音</h2>
+    <div class="chips" id="sndChips"></div>
+  </fieldset>
+  <p class="tip">超慢跑要点：前脚掌着地、步幅很小、能边跑边说话的强度。新手建议 170–180 步/分、每次 15–30 分钟。</p>
+</section>
+
+<style>
+.sum{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sum div{background:var(--card);border-radius:14px;padding:12px 14px}
+.sum b{display:block;font-size:30px;line-height:1.1}
+.sum span{font-size:13px;color:var(--mute)}
+.sum .big{grid-column:1/-1;background:var(--acc);color:#fff}
+.sum .big span{color:#fff;opacity:.85}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;align-items:end;height:110px;margin-top:6px}
+.week div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:12px;color:var(--mute)}
+.week i{display:block;width:70%;background:var(--acc);border-radius:6px 6px 2px 2px;min-height:3px;margin-bottom:4px}
+.week .z i{background:var(--line)}
+.list{list-style:none;padding:0;margin:0}
+.list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.list .d{font-weight:500}
+.list .m{font-size:14px;color:var(--mute);grid-column:1}
+.list button{grid-row:1/3;grid-column:2;color:var(--mute);min-height:44px;padding:0 8px;font-size:14px}
+.empty{color:var(--mute);text-align:center;padding:24px 0}
+.row2{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.btn2{min-height:44px;padding:0 16px;border-radius:12px;background:var(--card);font-weight:500}
+textarea{width:100%;min-height:90px;font:13px/1.4 ui-monospace,monospace;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:8px}
+</style>
+<section id="log" class="view">
+  <h1>跑步记录</h1>
+  <div class="sum">
+    <div class="big"><b class="num" id="wMin">0</b><span>本周累计分钟</span></div>
+    <div><b class="num" id="tCount">0</b><span>总次数</span></div>
+    <div><b class="num" id="tMin">0</b><span>总分钟</span></div>
+    <div><b class="num" id="tSteps">0</b><span>总步数</span></div>
+    <div><b class="num" id="tStreak">0</b><span>连续天数</span></div>
+  </div>
+  <h2>最近 7 天（分钟）</h2>
+  <div class="week" id="week"></div>
+  <h2>历史</h2>
+  <ul class="list" id="list"></ul>
+  <div class="row2"><button class="btn2" id="expBtn">导出备份</button><button class="btn2" id="impBtn">导入备份</button></div>
+  <div id="io" hidden><textarea id="ioText" aria-label="备份数据"></textarea><div class="row2"><button class="btn2" id="copyBtn">复制</button><button class="btn2" id="impDo">确认导入</button></div></div>
+</section>
+
+<style>
+.set label{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px;border-bottom:1px solid var(--line)}
+.set input[type=number],.set select{width:110px;font-size:16px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.set input[type=checkbox]{width:24px;height:24px;accent-color:var(--acc)}
+.set small{display:block;color:var(--mute);font-size:13px}
+</style>
+<section id="cfg" class="view set">
+  <h1>设置</h1>
+  <label><span>体重 (kg)<small>用于估算消耗热量</small></span><input type="number" id="wt" min="25" max="200" step="0.5" value="60"></label>
+  <label><span>强度系数 MET<small>超慢跑约 3.5–4.5，默认 4.0</small></span><input type="number" id="met" min="2" max="8" step="0.1" value="4"></label>
+  <label><span>重音<small>每几拍加重一次</small></span><select id="acc"><option value="0">无</option><option value="2">每 2 拍</option><option value="4">每 4 拍</option></select></label>
+  <label><span>音量</span><input type="range" id="vol" min="0" max="1" step="0.05" value="0.8" style="width:140px;accent-color:var(--acc)"></label>
+  <label><span>语音提示<small>每 5 分钟报时、剩余 1 分钟提醒</small></span><input type="checkbox" id="voice" checked></label>
+  <label><span>预热渐进<small>前 1 分钟从低 10 拍慢慢升到目标节拍</small></span><input type="checkbox" id="ramp"></label>
+  <p class="tip">数据保存在本手机浏览器里。换手机或清理浏览器前，请到「记录」页导出备份。<br>安卓 Chrome：锁屏后节拍一般会继续响；如果被系统省电杀掉，请在手机设置里把 Chrome 的电池优化设为「不限制」。</p>
+</section>
+
+</main>
+
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{height:60px;font-size:15px;color:var(--mute);font-weight:500}
+nav button[aria-current=page]{color:var(--acc)}
+.done{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;place-items:center;padding:20px;z-index:5}
+.done.on{display:grid}
+.done>div{background:var(--bg);border-radius:20px;padding:24px;max-width:360px;width:100%;text-align:center}
+.done b{font-size:44px;display:block;line-height:1.1;color:var(--acc)}
+</style>
+<nav><button data-v="run" aria-current="page">跑步</button><button data-v="log">记录</button><button data-v="cfg">设置</button></nav>
+<div class="done" id="done"><div><div>完成！</div><b class="num" id="dMin"></b><p id="dTxt"></p><button class="go" id="dOk" style="width:100%">好的</button></div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const cfg=Object.assign({bpm:180,dur:20,snd:'wood',wt:60,met:4,acc:0,vol:.8,voice:true,ramp:false},store.get('sj_cfg',{}));
+let runs=store.get('sj_runs',[]);
+const saveCfg=()=>store.set('sj_cfg',cfg);
+const pad=n=>String(n).padStart(2,'0');
+const fmt=s=>{s=Math.max(0,Math.round(s));return pad(Math.floor(s/60))+':'+pad(s%60)};
+const dkey=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+$('today').textContent=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'});
+
+/* chips */
+const BPMS=[160,170,180,190,200],DURS=[10,15,20,30,45,60],SNDS=[['wood','木鱼'],['click','滴答'],['beep','哔声'],['drum','鼓点']];
+function chips(el,items,cur,on){el.innerHTML=items.map(([v,l])=>`<button class="chip" data-v="${v}" aria-pressed="${String(v)===String(cur)}">${l}</button>`).join('');el.onclick=e=>{const b=e.target.closest('.chip');if(!b)return;on(b.dataset.v);el.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b))}}
+function setBpm(v){cfg.bpm=Math.min(220,Math.max(100,+v));$('bpm').value=cfg.bpm;$('bpmOut').textContent=cfg.bpm;$('sBpm').textContent=cfg.bpm;$('bpmChips').querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',+c.dataset.v===cfg.bpm));saveCfg()}
+chips($('bpmChips'),BPMS.map(b=>[b,b]),cfg.bpm,v=>setBpm(v));
+chips($('durChips'),DURS.map(d=>[d,d]),cfg.dur,v=>{cfg.dur=+v;saveCfg();if(!T.on)resetView()});
+chips($('sndChips'),SNDS,cfg.snd,v=>{cfg.snd=v;saveCfg();ensureAudio();tone(ctx.currentTime+.02,false)});
+$('bpm').oninput=e=>setBpm(e.target.value);
+$('bpmDn').onclick=()=>setBpm(cfg.bpm-1);$('bpmUp').onclick=()=>setBpm(cfg.bpm+1);
+setBpm(cfg.bpm);
+
+/* settings */
+const bindNum=(id,k)=>{$(id).value=cfg[k];$(id).onchange=e=>{const v=parseFloat(e.target.value);if(!isNaN(v)){cfg[k]=v;saveCfg()}}};
+bindNum('wt','wt');bindNum('met','met');bindNum('vol','vol');$('vol').oninput=e=>{cfg.vol=+e.target.value;saveCfg()};
+$('acc').value=cfg.acc;$('acc').onchange=e=>{cfg.acc=+e.target.value;saveCfg()};
+$('voice').checked=cfg.voice;$('voice').onchange=e=>{cfg.voice=e.target.checked;saveCfg()};
+$('ramp').checked=cfg.ramp;$('ramp').onchange=e=>{cfg.ramp=e.target.checked;saveCfg()};
+
+/* audio */
+let ctx=null;
+function ensureAudio(){if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)()}if(ctx.state==='suspended')ctx.resume()}
+function tone(t,accent){
+  const g=ctx.createGain(),o=ctx.createOscillator(),v=cfg.vol*(accent?1:.75);
+  const p={wood:[accent?1100:850,'sine',.07],click:[accent?2200:1600,'square',.03],beep:[accent?1320:880,'sine',.09],drum:[accent?140:110,'sine',.16]}[cfg.snd]||[850,'sine',.07];
+  o.type=p[1];o.frequency.setValueAtTime(p[0],t);
+  if(cfg.snd==='drum')o.frequency.exponentialRampToValueAtTime(45,t+p[2]);
+  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(Math.max(v,0.001)*(cfg.snd==='click'?.35:1),t+.004);g.gain.exponentialRampToValueAtTime(0.0001,t+p[2]);
+  o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+p[2]+.02);
+  srcs.push(o);if(srcs.length>400)srcs.splice(0,200);
+}
+let srcs=[];
+function hush(){const t=ctx?ctx.currentTime:0;const n=T.queue.filter(q=>q[0]>t).length;T.steps-=n;T.beat-=n;srcs.forEach(o=>{try{o.stop(t)}catch(e){}});srcs=[]}
+function chime(){const t=ctx.currentTime+.05;[784,988,1175].forEach((f,i)=>{const g=ctx.createGain(),o=ctx.createOscillator();o.frequency.value=f;g.gain.setValueAtTime(.0001,t+i*.18);g.gain.exponentialRampToValueAtTime(cfg.vol*.6+.001,t+i*.18+.01);g.gain.exponentialRampToValueAtTime(.0001,t+i*.18+.5);o.connect(g).connect(ctx.destination);o.start(t+i*.18);o.stop(t+i*.18+.55)})}
+function say(txt){if(!cfg.voice)return;try{const u=new SpeechSynthesisUtterance(txt);u.lang='zh-CN';speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
+
+/* run state */
+const T={on:false,paused:false,elapsed:0,mark:0,steps:0,next:0,beat:0,timer:null,queue:[],said:{},bpmUsed:0};
+let wake=null;
+async function lockScreen(){try{wake=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(T.on&&!T.paused&&document.visibilityState==='visible')lockScreen()});
+const total=()=>cfg.dur*60;
+const curBpm=()=>{if(!cfg.ramp||T.elapsed>=60)return cfg.bpm;return Math.round(cfg.bpm-10+10*(T.elapsed/60))};
+function now(){return T.elapsed+(T.paused||!T.on?0:(performance.now()-T.mark)/1000)}
+
+function schedule(){
+  const el=now();
+  if(el>=total()){finish(true);return}
+  const ahead=document.hidden?4:.12;
+  while(T.next<ctx.currentTime+ahead){
+    const acc=cfg.acc&&T.beat%cfg.acc===0;
+    tone(T.next,acc);T.queue.push([T.next,acc]);T.beat++;T.steps++;
+    T.next+=60/curBpm();
+  }
+  T.elapsed=el;T.mark=performance.now();
+  const rem=total()-el,m=Math.floor(el/60);
+  if(rem<=60&&rem>55&&!T.said.last){T.said.last=1;say('还剩一分钟')}
+  if(m>0&&m%5===0&&!T.said[m]&&rem>60){T.said[m]=1;say('已跑'+m+'分钟')}
+}
+function draw(){
+  if(!T.on)return;
+  if(ctx){const t=ctx.currentTime;while(T.queue.length&&T.queue[0][0]<=t){const [,a]=T.queue.shift();const d=$('dot');d.classList.toggle('acc',a);d.classList.add('hit');clearTimeout(draw.h);draw.h=setTimeout(()=>d.classList.remove('hit'),90);try{navigator.vibrate&&navigator.vibrate(15)}catch(e){}}}
+  const el=now();
+  $('clock').textContent=fmt(total()-el);
+  $('ring').style.strokeDashoffset=552.9*Math.min(1,el/total());
+  $('sSteps').textContent=T.steps;$('sBpm').textContent=curBpm();
+  $('sKcal').textContent=Math.round(kcal(el));
+  requestAnimationFrame(draw);
+}
+const kcal=sec=>cfg.met*cfg.wt*sec/3600;
+
+function start(){
+  ensureAudio();
+  if(!T.on){Object.assign(T,{on:true,paused:false,elapsed:0,steps:0,beat:0,queue:[],said:{},bpmUsed:cfg.bpm});say('开始，节拍'+cfg.bpm);}
+  else T.paused=false;
+  T.mark=performance.now();T.next=ctx.currentTime+.15;
+  T.timer=setInterval(schedule,25);lockScreen();
+  document.body.classList.add('lock');
+  $('goBtn').textContent='暂停';$('stopBtn').hidden=false;$('state').textContent='跑步中';
+  requestAnimationFrame(draw);
+}
+function pause(){T.elapsed=now();T.paused=true;clearInterval(T.timer);hush();T.queue=[];$('goBtn').textContent='继续';$('state').textContent='已暂停';try{wake&&wake.release()}catch(e){}}
+function finish(full){
+  const el=Math.min(now(),total());
+  clearInterval(T.timer);hush();T.on=false;T.paused=false;T.queue=[];try{wake&&wake.release()}catch(e){}
+  document.body.classList.remove('lock');$('goBtn').textContent='开始';$('stopBtn').hidden=true;
+  if(el>=30){
+    const r={t:Date.now(),sec:Math.round(el),bpm:cfg.bpm,steps:T.steps,kcal:Math.round(kcal(el)),full:!!full};
+    runs.unshift(r);store.set('sj_runs',runs);renderLog();
+    if(full){chime();say('完成，今天跑了'+cfg.dur+'分钟，辛苦了')}
+    $('dMin').textContent=fmt(el);$('dTxt').textContent=`${r.steps} 步 · ${r.bpm} 步/分 · 约 ${r.kcal} 千卡`;$('done').classList.add('on');
+  }
+  resetView();
+}
+function resetView(){$('clock').textContent=fmt(total());$('ring').style.strokeDashoffset=0;$('state').textContent='准备开始';$('sSteps').textContent=0;$('sKcal').textContent=0;$('sBpm').textContent=cfg.bpm}
+$('goBtn').onclick=()=>{if(!T.on||T.paused)start();else pause()};
+$('stopBtn').onclick=()=>finish(false);
+$('dOk').onclick=()=>$('done').classList.remove('on');
+resetView();
+
+/* log */
+function renderLog(){
+  const today=new Date();today.setHours(0,0,0,0);
+  const byDay={};runs.forEach(r=>{const k=dkey(new Date(r.t));byDay[k]=(byDay[k]||0)+r.sec});
+  const mon=new Date(today);mon.setDate(today.getDate()-((today.getDay()+6)%7));
+  let w=0;runs.forEach(r=>{if(r.t>=mon.getTime())w+=r.sec});
+  $('wMin').textContent=Math.round(w/60);
+  $('tCount').textContent=runs.length;
+  $('tMin').textContent=Math.round(runs.reduce((a,r)=>a+r.sec,0)/60);
+  $('tSteps').textContent=runs.reduce((a,r)=>a+r.steps,0).toLocaleString();
+  let s=0,d=new Date(today);if(!byDay[dkey(d)])d.setDate(d.getDate()-1);while(byDay[dkey(d)]){s++;d.setDate(d.getDate()-1)}
+  $('tStreak').textContent=s;
+  const days=[...Array(7)].map((_,i)=>{const x=new Date(today);x.setDate(today.getDate()-6+i);return [x,Math.round((byDay[dkey(x)]||0)/60)]});
+  const mx=Math.max(30,...days.map(d=>d[1]));
+  $('week').innerHTML=days.map(([x,m])=>`<div class="${m?'':'z'}">${m||''}<i style="height:${Math.max(3,m/mx*80)}%"></i>${'日一二三四五六'[x.getDay()]}</div>`).join('');
+  $('list').innerHTML=runs.length?runs.slice(0,100).map((r,i)=>{const d=new Date(r.t);return `<li><span class="d">${d.getMonth()+1}月${d.getDate()}日 ${pad(d.getHours())}:${pad(d.getMinutes())} · ${fmt(r.sec)}${r.full?'':'（提前结束）'}</span><span class="m">${r.bpm} 步/分 · ${r.steps} 步 · 约 ${r.kcal} 千卡</span><button data-i="${i}">删除</button></li>`}).join(''):'<li class="empty">还没有记录，去跑第一次吧</li>';
+}
+$('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.c){runs.splice(+b.dataset.i,1);store.set('sj_runs',runs);renderLog()}else{b.dataset.c=1;b.textContent='确认删除';setTimeout(()=>{if(b.isConnected){b.textContent='删除';delete b.dataset.c}},3000)}};
+$('expBtn').onclick=()=>{$('io').hidden=false;$('ioText').value=JSON.stringify(runs);$('impDo').hidden=true;$('copyBtn').hidden=false};
+$('impBtn').onclick=()=>{$('io').hidden=false;$('ioText').value='';$('ioText').placeholder='把导出的备份内容粘贴到这里';$('impDo').hidden=false;$('copyBtn').hidden=true};
+$('copyBtn').onclick=async()=>{try{await navigator.clipboard.writeText($('ioText').value);$('copyBtn').textContent='已复制'}catch(e){$('ioText').select()}};
+$('impDo').onclick=()=>{try{const a=JSON.parse($('ioText').value);if(!Array.isArray(a))throw 0;const seen=new Set(runs.map(r=>r.t));a.forEach(r=>{if(r&&r.t&&!seen.has(r.t))runs.push(r)});runs.sort((x,y)=>y.t-x.t);store.set('sj_runs',runs);renderLog();$('impDo').textContent='已导入'}catch(e){$('impDo').textContent='格式不对'}};
+renderLog();
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+try{'serviceWorker' in navigator&&navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+
+/* nav */
+document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('nav button').forEach(x=>x.removeAttribute('aria-current'));b.setAttribute('aria-current','page');document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id===b.dataset.v));scrollTo(0,0)};
+}
+</script>
+</body>
+</html>
